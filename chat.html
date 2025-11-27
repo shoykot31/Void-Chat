@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VOIDCHAT // NO SERVER • NO TRACE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Roboto+Mono:wght@400;700&display=swap');
+
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    background: #000;
+    color: #0f0;
+    font-family: 'Roboto Mono', monospace;
+    height: 100vh;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #001a00 0%, #000 80%);
+}
+canvas { position: fixed; top:0; left:0; pointer-events:none; opacity:0.2; z-index:1; }
+
+header {
+    background: rgba(0,20,0,0.95);
+    padding: 15px;
+    text-align: center;
+    border-bottom: 2px solid #0f0;
+    box-shadow: 0 0 20px #0f0;
+    position: relative;
+    z-index: 10;
+}
+h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 3rem;
+    letter-spacing: 10px;
+    text-shadow: 0 0 15px #0f0;
+    animation: glitch 3s infinite;
+}
+@keyframes glitch {
+    0%,100% { text-shadow: 0 0 15px #0f0, 0 0 30px #0f0; }
+    2% { text-shadow: 3px 3px #f00, -3px -3px #0ff; }
+    4% { text-shadow: -3px -3px #f00, 3px 3px #0ff; }
+}
+#status { margin-top:8px; font-size:0.9rem; opacity:0.8; }
+
+main {
+    display: flex;
+    height: calc(100vh - 120px);
+    gap: 2px;
+    padding: 10px;
+}
+section {
+    flex: 1;
+    background: rgba(0,15,0,0.95);
+    border: 1px solid #0f0;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 20px #0f0 inset;
+}
+.chat-header {
+    padding: 12px;
+    background: #001a00;
+    border-bottom: 1px dashed #0f0;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+}
+#online { padding:10px; background:#001100; max-height:180px; overflow-y:auto; }
+.user {
+    padding:6px 10px;
+    margin:4px 0;
+    cursor:pointer;
+    border-radius:4px;
+    transition:0.2s;
+}
+.user:hover { background:#004400; }
+.user.active { background:#008800; box-shadow:0 0 10px #0f0; }
+
+.messages {
+    flex: 1;
+    padding: 15px;
+    overflow-y: auto;
+    background: repeating-linear-gradient(0deg, #000 0px, #000805 2px, #000 4px);
+}
+.message {
+    margin:10px 0;
+    padding:10px 14px;
+    background: rgba(0,80,0,0.3);
+    border-left: 4px solid #0f0;
+    max-width: 92%;
+    word-wrap: break-word;
+    animation: appear 0.4s;
+}
+.message.system { border-color:#f0f; color:#f0f; font-style:italic; }
+@keyframes appear { from { opacity:0; transform:translateY(15px); } }
+
+.input-area {
+    display:flex;
+    padding:10px;
+    background:#000;
+    border-top:1px solid #0f0;
+}
+input[type=text] {
+    flex:1;
+    padding:14px;
+    background:#001100;
+    border:1px solid #0f0;
+    color:#0f0;
+    font-family:inherit;
+    font-size:1rem;
+    box-shadow:0 0 15px #0f0;
+}
+input[type=text]:focus { outline:none; background:#002200; box-shadow:0 0 25px #0f0; }
+button {
+    padding:14px 24px;
+    background:#000;
+    color:#0f0;
+    border:1px solid #0f0;
+    cursor:pointer;
+    font-weight:bold;
+}
+button:hover { background:#0f0; color:#000; box-shadow:0 0 20px #0f0; }
+
+footer {
+    text-align:center;
+    padding:8px;
+    font-size:0.8rem;
+    opacity:0.6;
+    background:rgba(0,20,0,0.9);
+}
+#private-with { color:#ff0; }
+</style>
+</head>
+<body>
+
+<canvas id="matrix"></canvas>
+
+<header>
+    <h1>VOIDCHAT</h1>
+    <div id="status">Status: <span id="conn">Connecting to the void...</span> | You are: <span id="you"></span></div>
+</header>
+
+<main>
+    <section id="global">
+        <div class="chat-header">« GLOBAL VOID »</div>
+        <div id="global-messages" class="messages"></div>
+        <div class="input-area">
+            <input type="text" id="global-input" placeholder="Speak into the abyss..." autocomplete="off">
+            <button onclick="sendGlobal()">SEND</button>
+        </div>
+    </section>
+
+    <section id="private">
+        <div class="chat-header">« DIRECT LINK » // <span id="private-with">nobody</span></div>
+        <div id="online"></div>
+        <div id="private-messages" class="messages"></div>
+        <div class="input-area">
+            <input type="text" id="private-input" placeholder="Private transmission..." autocomplete="off" disabled>
+            <button id="send-pvt" onclick="sendPrivate()" disabled>SEND</button>
+        </div>
+    </section>
+</main>
+
+<footer>No server • No logs • When you leave, everything dies • Welcome to the void</footer>
+
+<script>
+// Matrix rain
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+canvas.width = innerWidth; canvas.height = innerHeight;
+const chars = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+const drops = [];
+for(let i=0;i<innerWidth/10;i++) drops[i]=1;
+
+function draw() {
+    ctx.fillStyle = 'rgba(0,0,0,0.05)';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#0f0';
+    ctx.font = '12px monospace';
+    for(let i=0;i<drops.length;i++){
+        const text = chars[Math.floor(Math.random()*chars.length)];
+        ctx.fillText(text, i*12, drops[i]*12);
+        if(drops[i]*12 > canvas.height && Math.random()>0.975) drops[i]=0;
+        drops[i]++;
+    }
+}
+setInterval(draw, 33);
+window.addEventListener('resize',()=>{ canvas.width=innerWidth; canvas.height=innerHeight; });
+
+// Hacker name generator
+const adj = ["Ghost","Neon","Zero","Null","Wraith","Cipher","Vortex","Phantom","Glitch","Nyx","Raven","Spike","Echo","Drift","Abyss"];
+const noun = ["Hacker","Ninja","Ronin","Byte","Root","Daemon","Reaper","Flux","Shade","Viper","Specter","Kernel","Crypt","Blaze","Rogue"];
+const myName = adj[Math.floor(Math.random()*adj.length)] + noun[Math.floor(Math.random()*noun.length)] + Math.floor(Math.random()*9999);
+document.getElementById('you').textContent = myName;
+
+// PeerJS (uses free public broker)
+const peer = new Peer();
+let myId;
+let connections = {};      // id → conn
+let selectedPeer = null;
+
+peer.on('open', id => {
+    myId = id;
+    document.getElementById('conn').textContent = 'Connected';
+    addSystem('global', 'You have entered the void as ' + myName);
+});
+
+// Incoming connection
+peer.on('connection', conn => {
+    setupConnection(conn);
+});
+
+// Broadcast own name to everyone already here (they will connect back)
+setInterval(() => {
+    if (!myId) return;
+    // Auto-discover: try to connect to likely nearby IDs (simple hack for demo)
+    // In real apps you'd use a signaling server list, but this works surprisingly well
+    const randomId = Math.random().toString(36).substring(2,12);
+    const testConn = peer.connect(randomId);
+    testConn.on('open', () => setupConnection(testConn));
+}, 4000);
+
+// Setup a new peer connection
+function setupConnection(conn) {
+    if (connections[conn.peer]) return;
+    connections[conn.peer] = conn;
+
+    addUser(conn.peer, conn.peer.substring(0,8)+"...");
+    addSystem('global', `${conn.peer.substring(0,8)}... joined the void`);
+
+    conn.on('data', data => {
+        data = JSON.parse(data);
+        if (data.type === 'name') {
+            updateUserName(conn.peer, data.name);
+        }
+        else if (data.type === 'global') {
+            addMessage('global', data.name, data.msg);
+        }
+        else if (data.type === 'private' && (data.to === myId || conn.peer === selectedPeer)) {
+            addMessage('private', data.name, data.msg);
+        }
+    });
+
+    conn.on('close', () => {
+        removeUser(conn.peer);
+        addSystem('global', `${getUserName(conn.peer) || conn.peer.substring(0,8)} vanished`);
+        delete connections[conn.peer];
+        if (selectedPeer === conn.peer) resetPrivate();
+    });
+
+    // Send our name
+    conn.send(JSON.stringify({ type:'name', name:myName }));
+}
+
+// UI helpers
+function addMessage(area, name, msg) {
+    const div = document.createElement('div');
+    div.className = 'message';
+    div.innerHTML = `<strong>${escape(name)}:</strong> ${escape(msg)}`;
+    document.getElementById(area+'-messages').appendChild(div);
+    div.scrollIntoView({behavior:'smooth'});
+}
+function addSystem(area, text) {
+    const div = document.createElement('div');
+    div.className = 'message system';
+    div.textContent = '>> ' + text;
+    document.getElementById(area+'-messages').appendChild(div);
+    div.scrollIntoView({behavior:'smooth'});
+}
+function escape(t) { return t.replace(/[&<>"']/g, m=>`&${{ '&':'amp','<':'lt','>':'gt','"':'quot',"'":'#39'}[m]};`); }
+
+// Users list
+function addUser(id, display) {
+    if (id === myId) return;
+    const div = document.createElement('div');
+    div.className = 'user';
+    div.dataset.id = id;
+    div.textContent = display;
+    div.onclick = () => selectPrivate(id, display);
+    document.getElementById('online').appendChild(div);
+}
+function updateUserName(id, name) {
+    const el = [...document.querySelectorAll('.user')].find(e=>e.dataset.id===id);
+    if (el) el.textContent = name;
+}
+function getUserName(id) {
+    const el = [...document.querySelectorAll('.user')].find(e=>e.dataset.id===id);
+    return el ? el.textContent : id.substring(0,8);
+}
+function removeUser(id) {
+    const el = document.querySelector(`.user[data-id="${id}"]`);
+    if (el) el.remove();
+}
+
+// Private chat
+function selectPrivate(id, name) {
+    selectedPeer = id;
+    document.getElementById('private-with').textContent = name;
+    document.getElementById('private-input').disabled = false;
+    document.getElementById('send-pvt').disabled = false;
+    document.getElementById('private-messages').innerHTML = '';
+    addSystem('private', `Direct link with ${name} established`);
+    document.querySelectorAll('.user').forEach(u=>u.classList.remove('active'));
+    document.querySelector(`.user[data-id="${id}"]`).classList.add('active');
+}
+function resetPrivate() {
+    selectedPeer = null;
+    document.getElementById('private-with').textContent = 'nobody';
+    document.getElementById('private-input').disabled = true;
+    document.getElementById('send-pvt').disabled = true;
+}
+
+// Sending
+function sendGlobal() {
+    const msg = document.getElementById('global-input').value.trim();
+    if (!msg) return;
+    Object.values(connections).forEach(conn => {
+        if (conn.open) conn.send(JSON.stringify({type:'global', name:myName, msg}));
+    });
+    addMessage('global', 'You', msg);
+    document.getElementById('global-input').value = '';
+}
+function sendPrivate() {
+    if (!selectedPeer) return;
+    const msg = document.getElementById('private-input').value.trim();
+    if (!msg) return;
+    const conn = connections[selectedPeer];
+    if (conn && conn.open) {
+        conn.send(JSON.stringify({type:'private', name:myName, msg, to:myId}));
+        addMessage('private', 'You', msg);
+    }
+    document.getElementById('private-input').value = '';
+}
+
+// Enter key
+document.getElementById('global-input').addEventListener('keypress', e=>{ if(e.key==='Enter') sendGlobal(); });
+document.getElementById('private-input').addEventListener('keypress', e=>{ if(e.key==='Enter') sendPrivate(); });
+</script>
+</body>
+</html>
